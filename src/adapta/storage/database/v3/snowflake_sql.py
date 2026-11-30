@@ -260,7 +260,7 @@ class SnowflakeClient:
 
         self.query(query=f'alter external table "{database}"."{schema}"."{table}" refresh;', fetch_dataframe=False)
 
-    def generate_jwt_token(self, timetime_seconds: int = 60*5) -> str:
+    def generate_jwt_token(self, timetime_seconds: int = 60 * 5) -> str:
         """
         Generates an RS256-signed Snowflake JWT using this client's key-pair credentials,
 
