@@ -260,7 +260,7 @@ class SnowflakeClient:
 
         self.query(query=f'alter external table "{database}"."{schema}"."{table}" refresh;', fetch_dataframe=False)
 
-    def generate_jwt_token(self, timetime_seconds: int = 60) -> str:
+    def generate_jwt_token(self, timetime_seconds: int = 60*5) -> str:
         """
         Generates an RS256-signed Snowflake JWT using this client's key-pair credentials,
 
@@ -268,7 +268,7 @@ class SnowflakeClient:
         a region-free organization-account identifier or account locator
 
         :param timetime_seconds: Token lifetime in seconds, starting at the current UTC time.
-            Defaults to 1 minut. Snowflake accepts tokens valid for at most 60 minutes.
+            Defaults to 5 minutes. Snowflake accepts tokens valid for at most 60 minutes.
         :return: The signed JWT as a string, without the ``Bearer `` prefix. Use it in an
             ``Authorization: Bearer <token>`` header, optionally with
             ``X-Snowflake-Authorization-Token-Type: KEYPAIR_JWT``.
