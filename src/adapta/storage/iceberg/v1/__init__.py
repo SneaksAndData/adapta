@@ -13,5 +13,7 @@
 #  limitations under the License.
 #
 
+from adapta.storage.iceberg.v1._aws_retries import *
 from adapta.storage.iceberg.v1._functions import *
 from adapta.storage.iceberg.v1._models import *
+from adapta.storage.iceberg.v1._retries import *
