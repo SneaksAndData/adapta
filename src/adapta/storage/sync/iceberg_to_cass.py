@@ -10,6 +10,7 @@ from adapta.logs import LoggerInterface
 from adapta.process_communication import DataSocket
 from adapta.storage.distributed_object_store.v3.cassandra_client import CassandraClient, TCassandraModel, get_mapper
 from adapta.storage.iceberg.v1 import (
+    RetryBehavior,
     get_changes,
     get_property,
     load_using_catalog,
@@ -168,6 +169,7 @@ def _sync_custom_index(
     logger: LoggerInterface,
     full_sync: bool = False,
     sharding_config: ShardingConfig | None = None,
+    retry_behavior: RetryBehavior | None = None,
 ) -> None:
     def _read_index_data() -> LazyFrame:
         logger.info("Reading source table {source_table} for custom index", source_table=source_table)
@@ -176,6 +178,7 @@ def _sync_custom_index(
             source_table,
             iceberg_catalog,
             lazy_read=True,
+            retry_behavior=retry_behavior,
         ).to_polars()
         return full_source.select(index_metadata.index_columns)
 
@@ -225,8 +228,14 @@ def _sync_custom_index(
             catalog=iceberg_catalog,
             data=_read_index_data(),
             overwrite=True,
+            retry_behavior=retry_behavior,
         )
-        if wait_for_current_snapshot(source_schema, index_metadata.iceberg_table, iceberg_catalog) is None:
+        if (
+            wait_for_current_snapshot(
+                source_schema, index_metadata.iceberg_table, iceberg_catalog, retry_behavior=retry_behavior
+            )
+            is None
+        ):
             raise RuntimeError(
                 f"Failed to read current snapshot for table {source_schema}.{index_metadata.iceberg_table} after write"
             )
@@ -236,7 +245,9 @@ def _sync_custom_index(
         _upload_index(_read_index_data())
         return
 
-    idx_previous_snapshot = wait_for_current_snapshot(source_schema, index_metadata.iceberg_table, iceberg_catalog)
+    idx_previous_snapshot = wait_for_current_snapshot(
+        source_schema, index_metadata.iceberg_table, iceberg_catalog, retry_behavior=retry_behavior
+    )
     if idx_previous_snapshot is None:
         raise RuntimeError(f"Table {source_schema}.{index_metadata.iceberg_table} exists but has no current snapshot")
 
@@ -247,12 +258,14 @@ def _sync_custom_index(
         catalog=iceberg_catalog,
         data=_read_index_data(),
         overwrite=True,
+        retry_behavior=retry_behavior,
     )
 
     idx_current_snapshot = wait_for_current_snapshot(
         schema_name=source_schema,
         table_name=index_metadata.iceberg_table,
         catalog=iceberg_catalog,
+        retry_behavior=retry_behavior,
     )
     if idx_current_snapshot is None:
         raise RuntimeError(
@@ -276,6 +289,7 @@ def _sync_custom_index(
         to_snapshot_id=idx_current_snapshot,
         tracking_column=version_field,
         primary_key_columns=tuple(col for col in index_metadata.index_columns if col != version_field),
+        retry_behavior=retry_behavior,
     )
 
     if idx_inserts is not None:
@@ -321,6 +335,7 @@ def sync_iceberg_to_cassandra(
     upload_mode: CassandraUploadMode = CassandraUploadMode.CONCURRENT_BATCH,
     ignore_index_updates: bool = False,
     sharding_config: ShardingConfig | None = None,
+    retry_behavior: RetryBehavior | None = None,
 ) -> None:
     """
     Synchronizes data from the provided Iceberg source to Cassandra target table. Assumes schemas are compatible.
@@ -380,8 +395,11 @@ def sync_iceberg_to_cassandra(
                 table,
                 iceberg_catalog,
                 f"adapta.cassandra.shard-{sharding_config.shard_id}.last-synced-snapshot-id",
+                retry_behavior=retry_behavior,
             )
-        return get_property(schema, table, iceberg_catalog, "adapta.cassandra.last-synced-snapshot-id")
+        return get_property(
+            schema, table, iceberg_catalog, "adapta.cassandra.last-synced-snapshot-id", retry_behavior=retry_behavior
+        )
 
     def _set_last_synced_snapshot(schema: str, table: str, snapshot: int) -> None:
         if sharding_config is not None:
@@ -391,6 +409,7 @@ def sync_iceberg_to_cassandra(
                 iceberg_catalog,
                 f"adapta.cassandra.shard-{sharding_config.shard_id}.last-synced-snapshot-id",
                 str(snapshot),
+                retry_behavior=retry_behavior,
             )
         else:
             set_property(
@@ -399,6 +418,7 @@ def sync_iceberg_to_cassandra(
                 iceberg_catalog,
                 "adapta.cassandra.last-synced-snapshot-id",
                 str(snapshot),
+                retry_behavior=retry_behavior,
             )
 
     source_path: IcebergPath = iceberg_source.parse_data_path()
@@ -427,7 +447,9 @@ def sync_iceberg_to_cassandra(
         )
     )
     total_synced_records = 0
-    current_snapshot = wait_for_current_snapshot(source_path.schema, source_path.table, iceberg_catalog)
+    current_snapshot = wait_for_current_snapshot(
+        source_path.schema, source_path.table, iceberg_catalog, retry_behavior=retry_behavior
+    )
     if current_snapshot is None:
         raise RuntimeError(f"Failed to read current snapshot for table {source_path.schema}.{source_path.table}")
 
@@ -439,6 +461,7 @@ def sync_iceberg_to_cassandra(
             source_path.table,
             iceberg_catalog,
             lazy_read=True,
+            retry_behavior=retry_behavior,
         ).to_polars()
         total_synced_records = _sync_lazyframe(
             source_data,
@@ -460,6 +483,7 @@ def sync_iceberg_to_cassandra(
             current_snapshot,
             tracking_column=version_field,
             primary_key_columns=tuple(mapper.primary_keys),
+            retry_behavior=retry_behavior,
         )
         # insert/update first
         total_synced_records += _sync_lazyframe(
@@ -508,6 +532,7 @@ def sync_iceberg_to_cassandra(
             logger=logger,
             full_sync=is_full_sync,
             sharding_config=sharding_config,
+            retry_behavior=retry_behavior,
         )
 
     logger.info(
