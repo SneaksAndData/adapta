@@ -6,6 +6,7 @@ import types
 import typing
 from dataclasses import fields, is_dataclass
 from datetime import date, datetime
+from enum import Enum
 from typing import Any, get_args, get_origin
 
 import polars
@@ -71,5 +72,12 @@ def get_polars_type(dtype: Any) -> polars.DataType:
                 "value": get_polars_type(inner_types[1]),
             }
         )
+
+    if get_origin(dtype) is typing.Literal:
+        return polars.String
+
+    # Handle Enum types
+    if isinstance(dtype, type) and issubclass(dtype, Enum):
+        return polars.Enum(dtype)
 
     return dtype_mapping[dtype]
