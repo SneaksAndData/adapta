@@ -18,7 +18,7 @@ Query Enabled Store Parameters.
 #
 
 from collections.abc import Iterator
-from typing import Any, final
+from typing import final
 
 import pandas
 import polars
@@ -29,7 +29,7 @@ from adapta.storage.query_enabled_store.parameters._base import (
 from adapta.utils.metaframe import MetaFrame
 
 
-def _to_metaframe(data: Metaframe | polars.DataFrame | pandas.DataFrame) -> Metaframe:
+def _to_metaframe(data: MetaFrame | polars.DataFrame | pandas.DataFrame) -> MetaFrame:
     """
     Wraps Polars and Pandas DataFrames into a MetaFrame, returns anything else unchanged.
 
