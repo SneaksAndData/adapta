@@ -29,7 +29,7 @@ from adapta.storage.query_enabled_store.parameters._base import (
 from adapta.utils.metaframe import MetaFrame
 
 
-def _to_metaframe(data: Any) -> Any:
+def _to_metaframe(data: Metaframe | polars.DataFrame | pandas.DataFrame) -> Metaframe:
     """
     Wraps Polars and Pandas DataFrames into a MetaFrame, returns anything else unchanged.
 
