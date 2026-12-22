@@ -126,7 +126,7 @@ def test_iceberg_qes_write(
 
     # First write (Create table)
     store.open(parse_data_path(f"iceberg://test@{table_name}"), access_mode=QueryEnabledStoreMode.WRITE).set_parameters(
-        QueryEnabledStoreDataParameter(MetaFrame.from_polars(dataset1)),
+        QueryEnabledStoreDataParameter(dataset1),
         QueryEnabledStoreOverwriteParameter(True),
         QueryEnabledStoreBlockSizeParameter(10_000),
     ).execute()
